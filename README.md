@@ -4,6 +4,41 @@ Relay is a local-first desktop IDE for exploring, debugging, testing, and monito
 
 **Current focus:** NATS IDE workflows plus an **Insights** observability workspace (monitoring HTTP collector, topology, snapshots, findings). RabbitMQ and Kafka adapters are planned.
 
+## Features
+
+### Connections (NATS)
+- Connect / disconnect with live status (including reconnect)
+- Auth: none, user/pass, token, NKey, creds file — secrets in the OS keychain
+- TLS (certificate validation enforced)
+- Test before save; edit, duplicate, delete
+- Read-only mode; production confirmations for publish and delete
+
+### Live messages
+- Subscribe with wildcards (`*`, `>`) and queue groups
+- Pause, bounded in-memory buffer
+- Inspector for payload (JSON/text), headers, and copy
+- Observe-only (messages are not acknowledged)
+
+### Publisher
+- Publish and request/reply with headers
+- JSON validation; explicit send (nothing is retried automatically)
+
+### JetStream
+- Browse streams and consumers
+- Read messages by sequence
+- Stream/consumer create and delete are not implemented yet
+
+### Insights (NATS monitoring)
+- Poll HTTP monitoring endpoints (`/healthz`, `/varz`, `/connz`, `/jsz`, `/routez`, …)
+- Overview metrics and charts (unknown data stays unknown — never faked as zero)
+- Topology tree, findings triage, snapshot history diffs
+- Read-only SQL query explorer with CSV export
+- Optional labeled demo/simulated system
+
+### App
+- Command palette, keyboard shortcuts, light/dark theme
+- Local-first: Tauri + React UI, Go engine sidecar, SQLite
+
 ## Preview
 
 <p align="center">
