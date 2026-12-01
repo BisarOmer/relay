@@ -1,0 +1,143 @@
+name: Release
+
+# Push a tag like v0.1.0 to build all platforms and attach the installers to a
+# draft GitHub Release. Run it manually (Actions → Release → Run workflow) to
+# build the same installers as workflow artifacts without creating a release.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (Apple Silicon)
+            runner: macos-latest
+            target: aarch64-apple-darwin
+            goos: darwin
+            goarch: arm64
+            ext: ""
+          - name: macOS (Intel)
+            runner: macos-latest
+            target: x86_64-apple-darwin
+            goos: darwin
+            goarch: amd64
+            ext: ""
+          - name: Windows x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            goos: windows
+            goarch: amd64
+            ext: ".exe"
+          - name: Linux x64
+            runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            goos: linux
+            goarch: amd64
+            ext: ""
+    runs-on: ${{ matrix.runner }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+          key: ${{ matrix.target }}
+
+      # Tauri bundles the sidecar from binaries/relay-engine-<target-triple>.
+      - name: Build engine sidecar
+        shell: bash
+        working-directory: engine
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          mkdir -p ../apps/desktop/src-tauri/binaries
+          go build -trimpath -ldflags "-s -w" \
+            -o "../apps/desktop/src-tauri/binaries/relay-engine-${{ matrix.target }}${{ matrix.ext }}" \
+            ./cmd/relay-engine
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: npm ci
+
+      - name: Build and publish (tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: npm run tauri
+          args: --target ${{ matrix.target }}
+          tagName: ${{ github.ref_name }}
+          releaseName: Relay ${{ github.ref_name }}
+          releaseDraft: true
+          prerelease: false
+          releaseBody: |
+            ## Install
+
+            **macOS:** open the `.dmg` and drag Relay to Applications. The build is not signed or notarized, so run this once before opening it, otherwise macOS reports the app as "damaged":
+
+            ```bash
+            xattr -cr /Applications/Relay.app
+            ```
+
+            Pick `aarch64` for Apple Silicon (M1 and later) and `x64` for Intel Macs.
+
+            **Windows:** run the `.msi` or `-setup.exe`. SmartScreen may warn because the installer is unsigned: choose "More info" → "Run anyway".
+
+            **Linux:** use the `.AppImage` (`chmod +x` it, then run it), or install the `.deb` / `.rpm`.
+
+      - name: Build (manual run)
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        working-directory: apps/desktop
+        run: npm run tauri build -- --target ${{ matrix.target }}
+
+      - name: Upload installers as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: relay-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/rpm/*.rpm

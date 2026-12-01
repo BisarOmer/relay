@@ -18,6 +18,34 @@ Then:
 make build
 ```
 
+`make build` only produces an installer for the machine it runs on.
+
+## Publishing a release (all platforms)
+
+`.github/workflows/release.yml` builds on GitHub-hosted runners:
+
+| Runner | Target | Installers |
+|--------|--------|-----------|
+| macOS | `aarch64-apple-darwin` | `.dmg` |
+| macOS | `x86_64-apple-darwin` | `.dmg` |
+| Windows | `x86_64-pc-windows-msvc` | `.msi`, NSIS `-setup.exe` |
+| Ubuntu 22.04 | `x86_64-unknown-linux-gnu` | `.AppImage`, `.deb`, `.rpm` |
+
+1. Align the version in the files listed under [Versioning](#versioning).
+2. Commit, then tag and push:
+
+   ```bash
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+
+3. The workflow creates a **draft** release with every installer attached.
+   Review it on the Releases page and publish it.
+
+To test the builds without creating a release, run the workflow manually
+(Actions → Release → Run workflow); installers are attached to the run as
+artifacts.
+
 ## Signing and notarization
 
 Not completed for this repository state. Do not distribute installers as signed/notarized until:
